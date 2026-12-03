@@ -1,99 +1,90 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-DRAKMOR — RPG 3D (Ursina)
-Reino aberto + Masmorra infinita por andares.
-Requer: pip install ursina
-Rode antes: python gerar_modelos_3d.py   (para criar assets_rpg_3d/)
-"""
-
-from __future__ import annotations
-
-import math
+from ursina import *
 import random
-from typing import List, Optional
-
+import math
 from ursina import *
 from ursina.prefabs.first_person_controller import FirstPersonController
+import random
+import math
+app = Ursina()
 
-# ---------------------------------------------------------------------------
-# DADOS DE CLASSES, ITENS E PROGRESSÃO
-# ---------------------------------------------------------------------------
+# ==============================================================================
+# DADOS DE CLASSES E CUSTOMIZAÇÃO
+# ==============================================================================
 CLASSES_INFO = {
     "Guerreiro": {
-        "arma_inicial": "Espada de Aço",
-        "modelo_arma": "assets_rpg_3d/armas/espada.obj",
-        "hp_bonus": 40,
+        "arma": "Espada de Aço",
+        "hp_bonus": 50,
         "mp_bonus": 0,
-        "magia_nome": "Golpe Sísmico (Q)",
+        "magia": "Golpe Sísmico (Q)",
         "custo_mana": 20,
-        "cor": color.light_gray,
+        "cor_tema": color.light_gray
     },
     "Arqueiro": {
-        "arma_inicial": "Arco Longo",
-        "modelo_arma": "assets_rpg_3d/armas/arco.obj",
-        "hp_bonus": 15,
-        "mp_bonus": 20,
-        "magia_nome": "Disparo Triplo (Q)",
+        "arma": "Arco Longo",
+        "hp_bonus": 20,
+        "mp_bonus": 25,
+        "magia": "Disparo Triplo (Q)",
         "custo_mana": 25,
-        "cor": color.lime,
+        "cor_tema": color.lime
     },
     "Mago": {
-        "arma_inicial": "Cajado Arcano",
-        "modelo_arma": "assets_rpg_3d/armas/cajado.obj",
+        "arma": "Cajado Arcano",
         "hp_bonus": 0,
-        "mp_bonus": 60,
-        "magia_nome": "Bola de Fogo (Q)",
+        "mp_bonus": 70,
+        "magia": "Bola de Fogo (Q)",
         "custo_mana": 30,
-        "cor": color.cyan,
-    },
+        "cor_tema": color.cyan
+    }
 }
 
 CATALOGO_ITENS = {
-    "Espada de Aço": {"tipo": "arma", "classe": "Guerreiro", "dano": 28,
-                      "modelo": "assets_rpg_3d/armas/espada.obj"},
-    "Arco Longo": {"tipo": "arma", "classe": "Arqueiro", "dano": 24,
-                   "modelo": "assets_rpg_3d/armas/arco.obj"},
-    "Cajado Arcano": {"tipo": "arma", "classe": "Mago", "dano": 32,
-                      "modelo": "assets_rpg_3d/armas/cajado.obj"},
+    "Espada de Aço": {"tipo": "arma", "classe": "Guerreiro", "dano": 30},
+    "Arco Longo": {"tipo": "arma", "classe": "Arqueiro", "dano": 25},
+    "Cajado Arcano": {"tipo": "arma", "classe": "Mago", "dano": 35},
     "Poção de Vida": {"tipo": "consumivel", "efeito": "hp", "valor": 50},
     "Poção de Mana": {"tipo": "consumivel", "efeito": "mp", "valor": 50},
 }
+
 # ==============================================================================
-# SISTEMAS DO JOGADOR (NÍVEIS, XP, INVENTÁRIO, CLASSES)
+# SISTEMA DO JOGADOR E CUSTOMIZAÇÃO VISUAL
 # ==============================================================================
 class SistemaJogador:
-    def __init__(self, controller: FirstPersonController):
+    def __init__(self, controller):
         self.ctrl = controller
         self.nivel = 1
         self.xp = 0
         self.xp_proximo = 100
         self.classe = "Guerreiro"
         self.arma_equipada = "Espada de Aço"
+        
+        self.hp_max = 150
+        self.hp = 150
+        self.mp_max = 60
+        self.mp = 60
 
-        self.hp_max = 140
-        self.hp = 140
-        self.mp_max = 50
-        self.mp = 50
+        # Customização de Cores do Personagem (Visível em 3ª pessoa ou no menu)
+        self.cor_roupa = color.rgb(50, 100, 200)
+        self.cor_cabelo = color.rgb(80, 50, 20)
 
-        self.inventario: List[str] = [
+        self.inventario = [
             "Espada de Aço",
             "Arco Longo",
             "Cajado Arcano",
             "Poção de Vida",
-            "Poção de Mana",
+            "Poção de Mana"
         ]
 
-        # Modelo 3D da arma na mão (filho da câmera)
+        # Arma visível na mão do jogador (primeira pessoa)
         self.modelo_mao = Entity(
             parent=camera,
-            model=CATALOGO_ITENS[self.arma_equipada]["modelo"],
-            position=(0.45, -0.45, 0.8),
-            rotation=(15, -20, 10),
-            scale=0.55,
+            model='cube',
+            color=color.gray,
+            position=(0.45, -0.4, 0.7),
+            scale=(0.12, 0.5, 0.12),
+            rotation=(15, -20, 10)
         )
 
-    def ganhar_xp(self, qtd: int) -> None:
+    def ganhar_xp(self, qtd):
         self.xp += qtd
         notificar(f"+{qtd} XP!")
         while self.xp >= self.xp_proximo:
@@ -101,10 +92,9 @@ class SistemaJogador:
             self.nivel += 1
             self.xp_proximo = int(self.xp_proximo * 1.4)
             self.recalcular_status(curar_tudo=True)
-            notificar(f"SUBIU DE NÍVEL! Agora você é Nível {self.nivel}!",
-                      color.gold)
+            notificar(f"SUBIU DE NÍVEL! Nível {self.nivel} alcançado!", color.gold)
 
-    def recalcular_status(self, curar_tudo: bool = False) -> None:
+    def recalcular_status(self, curar_tudo=False):
         info = CLASSES_INFO[self.classe]
         self.hp_max = 100 + (self.nivel * 20) + info["hp_bonus"]
         self.mp_max = 50 + (self.nivel * 15) + info["mp_bonus"]
@@ -115,30 +105,37 @@ class SistemaJogador:
             self.hp = min(self.hp, self.hp_max)
             self.mp = min(self.mp, self.mp_max)
 
-    def trocar_classe(self, nova_classe: str) -> None:
+    def trocar_classe(self, nova_classe):
         if nova_classe not in CLASSES_INFO:
             return
         self.classe = nova_classe
-        arma_padrao = CLASSES_INFO[nova_classe]["arma_inicial"]
+        arma_padrao = CLASSES_INFO[nova_classe]["arma"]
         self.equipar_arma(arma_padrao)
         self.recalcular_status(curar_tudo=False)
-        notificar(
-            f"Classe alterada para {nova_classe} | Magia: "
-            f"{CLASSES_INFO[nova_classe]['magia_nome']}",
-            color.azure,
-        )
+        notificar(f"Classe: {nova_classe} | Magia: {CLASSES_INFO[nova_classe]['magia']}", color.azure)
 
-    def equipar_arma(self, nome_arma: str) -> None:
+    def equipar_arma(self, nome_arma):
         dados = CATALOGO_ITENS.get(nome_arma)
         if not dados or dados["tipo"] != "arma":
             return
         self.arma_equipada = nome_arma
         self.classe = dados["classe"]
-        self.modelo_mao.model = dados["modelo"]
-        self.recalcular_status(curar_tudo=False)
-        notificar(f"Equipado: {nome_arma} ({self.classe})")
+        
+        # Altera visual da arma na mão conforme a classe
+        if self.classe == "Guerreiro":
+            self.modelo_mao.scale = (0.12, 0.6, 0.12)
+            self.modelo_mao.color = color.light_gray
+        elif self.classe == "Arqueiro":
+            self.modelo_mao.scale = (0.08, 0.5, 0.25)
+            self.modelo_mao.color = color.brown
+        else:
+            self.modelo_mao.scale = (0.1, 0.7, 0.1)
+            self.modelo_mao.color = color.cyan
 
-    def usar_item(self, indice: int) -> None:
+        self.recalcular_status(curar_tudo=False)
+        notificar(f"Equipado: {nome_arma}")
+
+    def usar_item(self, indice):
         if indice >= len(self.inventario):
             return
         item_nome = self.inventario[indice]
@@ -155,406 +152,279 @@ class SistemaJogador:
             self.inventario.pop(indice)
         hud.atualizar_inventario()
 
-    def dano_atual(self) -> int:
+    def dano_atual(self):
         base = CATALOGO_ITENS[self.arma_equipada]["dano"]
         return int(base + (self.nivel - 1) * 6)
 
 # ==============================================================================
 # PROJÉTEIS E MAGIAS 3D
 # ==============================================================================
-projeteis_ativos: List[Entity] = []
-
+projeteis_ativos = []
 
 class Projetil(Entity):
-    def __init__(self, pos, direcao, velocidade, dano, cor, escala=0.25,
-                 explosivo=False, mundo=None):
+    def __init__(self, pos, direcao, velocidade, dano, cor, escala=0.25, explosivo=False):
         super().__init__(
             model='sphere',
             position=pos,
             scale=escala,
-            color=cor,
-            collider='box',
+            color=cor
         )
         self.direcao = direcao.normalized()
         self.velocidade = velocidade
         self.dano = dano
         self.explosivo = explosivo
         self.tempo_vida = 3.0
-        self.mundo = mundo
         projeteis_ativos.append(self)
 
-    def atualizar(self) -> None:
+    def atualizar(self):
         self.position += self.direcao * self.velocidade * time.dt
         self.tempo_vida -= time.dt
         if self.tempo_vida <= 0:
             self.destruir()
             return
 
-        if self.mundo is None:
-            return
+        for ent in list(mundo.entidades_ativas):
+            if hasattr(ent, 'eh_monstro') and distance(self.position, ent.position + Vec3(0, 0.8, 0)) < 1.5:
+                if self.explosivo:
+                    for alvo_area in list(mundo.entidades_ativas):
+                        if hasattr(alvo_area, 'eh_monstro') and distance(self.position, alvo_area.position) < 5.0:
+                            mundo.aplicar_dano_monstro(alvo_area, self.dano)
+                else:
+                    mundo.aplicar_dano_monstro(ent, self.dano)
+                self.destruir()
+                return
 
-        alvo_atingido = None
-        for ent in list(self.mundo.entidades_ativas):
-            if hasattr(ent, 'eh_monstro') and \
-               distance(self.position, ent.position + Vec3(0, 0.8, 0)) < 1.5:
-                alvo_atingido = ent
-                break
-
-        if alvo_atingido is not None:
-            if self.explosivo:
-                # Dano em área (Bola de Fogo)
-                for alvo_area in list(self.mundo.entidades_ativas):
-                    if hasattr(alvo_area, 'eh_monstro') and \
-                       distance(self.position, alvo_area.position) < 5.0:
-                        self.mundo.aplicar_dano_monstro(alvo_area, self.dano)
-            else:
-                self.mundo.aplicar_dano_monstro(alvo_atingido, self.dano)
-            self.destruir()
-            return
-
-    def destruir(self) -> None:
+    def destruir(self):
         if self in projeteis_ativos:
             projeteis_ativos.remove(self)
         destroy(self)
 
 # ==============================================================================
-# GERENCIADOR DE MUNDO (REINO ABERTO + MASMORRA INFINITA POR ANDARES)
+# GERENCIADOR DE MUNDO COM CORES VIVAS E ELEMENTOS
 # ==============================================================================
 class GerenciadorMundo:
     def __init__(self):
         self.modo = "REINO"
         self.andar_masmorra = 0
-        self.entidades_ativas: List[Entity] = []
-        self.portal_masmorra: Optional[Entity] = None
-        self.portal_retorno: Optional[Entity] = None
-        self.escada_descida: Optional[Entity] = None
+        self.entidades_ativas = []
+        self.portal_masmorra = None
+        self.portal_retorno = None
 
-    def limpar_mundo(self) -> None:
+    def limpar_mundo(self):
         for ent in self.entidades_ativas:
             destroy(ent)
         self.entidades_ativas.clear()
         self.portal_masmorra = None
         self.portal_retorno = None
-        self.escada_descida = None
 
-    def carregar_reino(self, ctrl_jogador: FirstPersonController) -> None:
+    def carregar_reino(self, ctrl_jogador):
         self.limpar_mundo()
         self.modo = "REINO"
         self.andar_masmorra = 0
-        window.color = color.rgb(135, 206, 235)  # Céu azul
+        window.color = color.rgb(100, 180, 255) # Céu azul vivo
 
-        # Terreno vasto do Reino (220x220)
+        # Terreno Principal com cor verde vibrante
         chao = Entity(
             model='plane',
-            scale=(220, 1, 220),
-            color=color.rgb(55, 130, 50),
-            texture='white_cube',
-            texture_scale=(60, 60),
-            collider='box',
+            scale=(200, 1, 200),
+            color=color.rgb(60, 180, 75),
+            collider='box'
         )
         self.entidades_ativas.append(chao)
 
-        # Estrada de pedra ligando Castelo -> Vila -> Caverna
+        # Estrada de pedra
         estrada = Entity(
             model='cube',
             position=(0, 0.02, 10),
-            scale=(5, 0.05, 130),
-            color=color.rgb(120, 115, 105),
+            scale=(6, 0.05, 120),
+            color=color.rgb(130, 120, 110)
         )
         self.entidades_ativas.append(estrada)
 
-        # Castelo Real ao Sul
-        castelo = Entity(
-            model='assets_rpg_3d/cenario/castelo.obj',
-            position=(0, 0, -45),
-            scale=1.8,
-            collider='box',
-        )
-        self.entidades_ativas.append(castelo)
+        # Castelo Central (composto por blocos geométricos coloridos)
+        torre1 = Entity(model='cube', position=(-8, 4, -40), scale=(5, 8, 5), color=color.rgb(160, 160, 180), collider='box')
+        torre2 = Entity(model='cube', position=(8, 4, -40), scale=(5, 8, 5), color=color.rgb(160, 160, 180), collider='box')
+        muralha = Entity(model='cube', position=(0, 2.5, -40), scale=(14, 5, 4), color=color.rgb(140, 140, 160), collider='box')
+        self.entidades_ativas.extend([torre1, torre2, muralha])
 
-        # Vila Central (Casas e NPCs)
-        posicoes_casas = [(-14, 0, -10), (14, 0, -10),
-                          (-16, 0, 12), (16, 0, 12), (-14, 0, 32)]
-        for idx, pos in enumerate(posicoes_casas):
-            rot_y = 90 if pos[0] < 0 else -90
-            casa = Entity(
-                model='assets_rpg_3d/cenario/casa.obj',
-                position=pos,
-                rotation=(0, rot_y, 0),
-                scale=1.3,
-                collider='box',
-            )
-            self.entidades_ativas.append(casa)
-
-        # NPCs espalhados pela vila
-        npcs_dados = [
-            ('assets_rpg_3d/personagens/npc_aldeao.obj', (-6, 0, -5),
-             "Aldeão: Cuidado com a caverna ao norte!"),
-            ('assets_rpg_3d/personagens/mago.obj', (6, 0, 5),
-             "Arquimago: Use [Q] para lançar magias poderosas."),
-            ('assets_rpg_3d/personagens/arqueiro.obj', (-6, 0, 20),
-             "Patrulheiro: Pressione [1], [2] ou [3] para trocar de classe."),
-        ]
-        for mod, pos, fala in npcs_dados:
-            npc = Entity(model=mod, position=pos, scale=1.2, collider='box')
-            npc.fala = fala
-            self.entidades_ativas.append(npc)
-
-        # Montanhas cercando o Reino
-        for i in range(-90, 95, 30):
-            self.entidades_ativas.append(
-                Entity(model='assets_rpg_3d/cenario/montanha.obj',
-                       position=(i, 0, 95), scale=1.6))
-            self.entidades_ativas.append(
-                Entity(model='assets_rpg_3d/cenario/montanha.obj',
-                       position=(i, 0, -95), scale=1.6))
-            self.entidades_ativas.append(
-                Entity(model='assets_rpg_3d/cenario/montanha.obj',
-                       position=(-95, 0, i), scale=1.6))
-            self.entidades_ativas.append(
-                Entity(model='assets_rpg_3d/cenario/montanha.obj',
-                       position=(95, 0, i), scale=1.6))
-
-        # Floresta (Árvores e Arbustos)
+        # Floresta colorida (Árvores estilizadas)
         random.seed(42)
-        for _ in range(65):
+        for _ in range(40):
             rx = random.uniform(-80, 80)
-            rz = random.uniform(-75, 75)
-            if abs(rx) < 12:  # Mantém a estrada e praça livres
+            rz = random.uniform(-70, 70)
+            if abs(rx) < 10: 
                 continue
-            arvore = Entity(
-                model='assets_rpg_3d/cenario/arvore.obj',
-                position=(rx, 0, rz),
-                scale=random.uniform(1.1, 1.7),
-            )
-            self.entidades_ativas.append(arvore)
-            if random.random() > 0.4:
-                arb = Entity(
-                    model='assets_rpg_3d/cenario/arbusto.obj',
-                    position=(rx + 2.2, 0, rz + 1.5),
-                    scale=1.1,
-                )
-                self.entidades_ativas.append(arb)
+            tronco = Entity(model='cube', position=(rx, 1, rz), scale=(0.8, 2, 0.8), color=color.rgb(120, 70, 40), collider='box')
+            folhagem = Entity(model='sphere', position=(rx, 2.8, rz), scale=(2.5, 2.5, 2.5), color=color.rgb(34, 139, 34))
+            self.entidades_ativas.extend([tronco, folhagem])
 
-        # Entrada da Grande Caverna (Norte)
-        caverna = Entity(
-            model='assets_rpg_3d/cenario/entrada_caverna.obj',
-            position=(0, 0, 72),
-            scale=1.8,
-            collider='box',
-        )
-        self.entidades_ativas.append(caverna)
+        # Entrada da Caverna ao Norte
+        caverna_fundo = Entity(model='cube', position=(0, 3, 65), scale=(10, 6, 4), color=color.rgb(50, 50, 60), collider='box')
+        self.entidades_ativas.append(caverna_fundo)
 
-        # Portal da Masmorra dentro da Caverna
+        # Portal para a Masmorra
         self.portal_masmorra = Entity(
             model='cube',
-            position=(0, 1.5, 72),
-            scale=(3.2, 3.2, 1.5),
-            color=color.rgba(160, 30, 240, 210),
-            collider='box',
+            position=(0, 2, 63),
+            scale=(3, 4, 1),
+            color=color.rgb(180, 40, 220)
         )
         self.entidades_ativas.append(self.portal_masmorra)
 
-        # Slimes selvagens na floresta para treino inicial
-        for pos_slime in [(25, 0, 30), (-28, 0, 40), (32, 0, 55)]:
-            self.spawnar_monstro(pos_slime, nivel=1)
+        # Slimes selvagens no reino
+        for pos_s in [(20, 0, 25), (-25, 0, 35), (30, 0, 45)]:
+            self.spawnar_monstro(pos_s, nivel=1)
 
-        ctrl_jogador.position = (0, 2, -20)
-        notificar("Bem-vindo ao Reino de Eldoria! Siga a estrada ao Norte "
-                  "para a Caverna.", color.gold)
+        ctrl_jogador.position = (0, 2, -15)
+        notificar("Bem-vindo ao Reino! Vá até o portal roxo ao Norte para entrar na Masmorra.", color.gold)
 
-    def carregar_andar_masmorra(self, ctrl_jogador: FirstPersonController,
-                                andar: int) -> None:
+    def carregar_andar_masmorra(self, ctrl_jogador, andar):
         self.limpar_mundo()
         self.modo = "MASMORRA"
         self.andar_masmorra = andar
-        window.color = color.rgb(15, 12, 20)
+        window.color = color.rgb(20, 15, 25)
 
-        tam = 28 + min(andar * 2, 24)
-        chao = Entity(
-            model='plane',
-            scale=(tam, 1, tam),
-            color=color.rgb(40, 38, 45),
-            texture='white_cube',
-            texture_scale=(tam, tam),
-            collider='box',
-        )
+        tam = 30
+        chao = Entity(model='plane', scale=(tam, 1, tam), color=color.rgb(45, 40, 55), collider='box')
         self.entidades_ativas.append(chao)
 
+        # Paredes da masmorra
         paredes = [
-            ((0, 3, tam / 2), (tam, 6, 1)),
-            ((0, 3, -tam / 2), (tam, 6, 1)),
-            ((tam / 2, 3, 0), (1, 6, tam)),
-            ((-tam / 2, 3, 0), (1, 6, tam)),
+            ((0, 3, tam/2), (tam, 6, 1)),
+            ((0, 3, -tam/2), (tam, 6, 1)),
+            ((tam/2, 3, 0), (1, 6, tam)),
+            ((-tam/2, 3, 0), (1, 6, tam)),
         ]
         for pos, esc in paredes:
-            self.entidades_ativas.append(
-                Entity(model='cube', position=pos, scale=esc,
-                       color=color.rgb(30, 28, 35), collider='box'))
+            self.entidades_ativas.append(Entity(model='cube', position=pos, scale=esc, color=color.rgb(30, 25, 40), collider='box'))
 
-        ctrl_jogador.position = (0, 1.5, -tam / 2 + 3)
+        ctrl_jogador.position = (0, 1.5, -tam/2 + 3)
 
-        # Portal Vermelho: Descer para o próximo andar (escada)
-        self.portal_masmorra = Entity(
-            model='cube',
-            position=(0, 1.0, tam / 2 - 3),
-            scale=(2.5, 2.0, 2.5),
-            color=color.red,
-            collider='box',
-        )
+        # Portal Vermelho (Avançar Andar)
+        self.portal_masmorra = Entity(model='cube', position=(0, 1.5, tam/2 - 3), scale=(2.5, 3, 1), color=color.red)
         self.entidades_ativas.append(self.portal_masmorra)
-        self.escada_descida = self.portal_masmorra
 
-        # Portal Verde: Retornar à superfície (Reino)
-        self.portal_retorno = Entity(
-            model='cube',
-            position=(-tam / 2 + 3, 1.0, -tam / 2 + 3),
-            scale=(2.0, 2.0, 2.0),
-            color=color.green,
-            collider='box',
-        )
+        # Portal Verde (Retornar ao Reino)
+        self.portal_retorno = Entity(model='cube', position=(-tam/2 + 3, 1.5, -tam/2 + 3), scale=(2, 3, 1), color=color.green)
         self.entidades_ativas.append(self.portal_retorno)
 
-        # Spawna monstros mais fortes a cada nível
+        # Monstros na Masmorra
         qtd = 3 + andar
         for _ in range(qtd):
-            rx = random.uniform(-tam / 2 + 4, tam / 2 - 4)
-            rz = random.uniform(-tam / 2 + 6, tam / 2 - 6)
+            rx = random.uniform(-10, 10)
+            rz = random.uniform(-10, 10)
             self.spawnar_monstro((rx, 0, rz), nivel=andar)
 
-        # Drop de poção no andar
-        tipo_pocao = random.choice(["Poção de Vida", "Poção de Mana"])
-        mod_pocao = ("assets_rpg_3d/itens/pocao_vida.obj"
-                     if tipo_pocao == "Poção de Vida"
-                     else "assets_rpg_3d/itens/pocao_mana.obj")
-        item_chao = Entity(
-            model=mod_pocao,
-            position=(random.uniform(-6, 6), 0.2, random.uniform(-6, 6)),
-            scale=1.5,
-            collider='box',
-        )
-        item_chao.item_coletavel = tipo_pocao
-        self.entidades_ativas.append(item_chao)
+        notificar(f"Masmorra — Andar -{andar}", color.orange)
 
-        notificar(f"Masmorra — Andar -{andar} | Monstros Nível {andar}",
-                  color.orange)
-
-    def spawnar_monstro(self, pos, nivel: int) -> None:
-        mult = 1 + (nivel - 1) * 0.4
-        if nivel <= 2:
-            mod, nome, esc = ('assets_rpg_3d/mobs/tier1_slime.obj',
-                              "Slime", 1.2)
-        elif nivel <= 5:
-            mod, nome, esc = ('assets_rpg_3d/mobs/tier2_goblin.obj',
-                              "Goblin Guerreiro", 1.3)
-        else:
-            mod, nome, esc = ('assets_rpg_3d/mobs/tier3_golem.obj',
-                              "Golem Abissal",
-                              1.0 + (nivel * 0.04))
-
-        m = Entity(model=mod, position=pos, scale=esc, collider='box')
+    def spawnar_monstro(self, pos, nivel):
+        mult = 1 + (nivel - 1) * 0.3
+        # Slime colorido com cubo/esfera
+        m = Entity(model='sphere', position=pos, scale=1.2, color=color.rgb(220, 50, 50), collider='box')
         m.eh_monstro = True
-        m.nome = f"{nome} Nv.{nivel}"
-        m.hp = int(45 * mult)
-        m.dano = int(6 * mult)
-        m.xp_recompensa = int(35 * mult)
-        m.velocidade = 2.2 + min(nivel * 0.15, 2.8)
+        m.nome = f"Monstro Nv.{nivel}"
+        m.hp = int(40 * mult)
+        m.dano = int(8 * mult)
+        m.xp_recompensa = int(30 * mult)
+        m.velocidade = 2.5
         m.cooldown_ataque = 0
         self.entidades_ativas.append(m)
 
-    def aplicar_dano_monstro(self, monstro: Entity, dano: int) -> None:
+    def aplicar_dano_monstro(self, monstro, dano):
         if not hasattr(monstro, 'hp'):
             return
         monstro.hp -= dano
-        monstro.blink(color.white, duration=0.12)
+        monstro.blink(color.white, duration=0.1)
         if monstro.hp <= 0:
             xp = monstro.xp_recompensa
             if monstro in self.entidades_ativas:
                 self.entidades_ativas.remove(monstro)
             destroy(monstro)
             rpg.ganhar_xp(xp)
-            # Chance de dropar poção ao morrer
-            if random.random() < 0.35:
-                drop = random.choice(["Poção de Vida", "Poção de Mana"])
-                rpg.inventario.append(drop)
-                hud.atualizar_inventario()
-                notificar(f"Dropou: {drop}!", color.yellow)
 
 # ==============================================================================
-# INTERFACE DE USUÁRIO (HUD + INVENTÁRIO)
+# INTERFACE DE USUÁRIO (HUD, INVENTÁRIO E MENU DE CUSTOMIZAÇÃO)
 # ==============================================================================
 class InterfaceRPG:
     def __init__(self):
-        self.txt_status = Text(position=(-0.86, 0.47), scale=1.1,
-                               color=color.white)
-        self.txt_local = Text(position=(0.45, 0.47), scale=1.1,
-                              color=color.gold)
-        self.txt_andar = Text(position=(-0.86, 0.40), scale=1.0,
-                              color=color.gold)
-        self.txt_aviso = Text(position=(-0.45, 0.34), scale=1.05,
-                              color=color.yellow)
+        self.txt_status = Text(position=(-0.86, 0.47), scale=1.1, color=color.white)
+        self.txt_local = Text(position=(0.45, 0.47), scale=1.1, color=color.gold)
+        self.txt_aviso = Text(position=(-0.45, 0.38), scale=1.05, color=color.yellow)
         self.txt_controles = Text(
-            text="[1/2/3] Classe | [Click] Atacar | [Q] Magia | [I] Inventário",
+            text="[1/2/3] Mudar Classe | [Click] Atacar | [Q] Magia | [I] Inventário | [C] Customizar",
             position=(-0.86, -0.46),
             scale=0.9,
-            color=color.light_gray,
+            color=color.light_gray
         )
 
-        # Painel de Inventário (oculto inicialmente)
+        # Painel de Inventário
         self.painel_inv = Entity(parent=camera.ui, enabled=False)
-        self.fundo_inv = Entity(parent=self.painel_inv, model='quad',
-                                scale=(0.65, 0.7), color=color.rgba(20, 20, 30, 230))
-        Text(parent=self.painel_inv, text="INVENTÁRIO (Clique para usar/equipar)",
-             position=(-0.27, 0.30), scale=1.1, color=color.gold)
-        self.botoes_inv: List[Button] = []
+        Entity(parent=self.painel_inv, model='quad', scale=(0.6, 0.65), color=color.rgba(20, 20, 30, 240))
+        Text(parent=self.painel_inv, text="INVENTÁRIO (Clique para usar/equipar)", position=(-0.25, 0.27), scale=1.1, color=color.gold)
+        self.botoes_inv = []
 
-    def atualizar_hud(self) -> None:
+        # Painel de Customização do Personagem
+        self.painel_custom = Entity(parent=camera.ui, enabled=False)
+        Entity(parent=self.painel_custom, model='quad', scale=(0.5, 0.5), color=color.rgba(30, 30, 40, 240))
+        Text(parent=self.painel_custom, text="CUSTOMIZAR PERSONAGEM", position=(-0.2, 0.20), scale=1.1, color=color.cyan)
+        
+        Button(parent=self.painel_custom, text="Roupa Azul", position=(0, 0.08), scale=(0.35, 0.05), color=color.blue, on_click=Func(self.mudar_cor_roupa, color.blue))
+        Button(parent=self.painel_custom, text="Roupa Vermelha", position=(0, 0.01), scale=(0.35, 0.05), color=color.red, on_click=Func(self.mudar_cor_roupa, color.red))
+        Button(parent=self.painel_custom, text="Roupa Verde", position=(0, -0.06), scale=(0.35, 0.05), color=color.green, on_click=Func(self.mudar_cor_roupa, color.green))
+        Button(parent=self.painel_custom, text="Fechar [C]", position=(0, -0.16), scale=(0.35, 0.05), color=color.dark_gray, on_click=self.alternar_customizacao)
+
+    def mudar_cor_roupa(self, nova_cor):
+        rpg.cor_roupa = nova_cor
+        notificar("Cor da roupa alterada!", color.lime)
+
+    def atualizar_hud(self):
         self.txt_status.text = (
             f"Classe: {rpg.classe} (Nv.{rpg.nivel}) | XP: {rpg.xp}/{rpg.xp_proximo}\n"
-            f"HP: {rpg.hp}/{rpg.hp_max} | Mana: {int(rpg.mp)}/{rpg.mp_max} | "
-            f"Arma: {rpg.arma_equipada}"
+            f"HP: {rpg.hp}/{rpg.hp_max} | Mana: {int(rpg.mp)}/{rpg.mp_max} | Arma: {rpg.arma_equipada}"
         )
         if mundo.modo == "REINO":
-            self.txt_local.text = "Local: Reino de Eldoria"
-            self.txt_andar.text = ""
+            self.txt_local.text = "Local: Reino Principal"
         else:
-            self.txt_local.text = "Local: Masmorra"
-            self.txt_andar.text = f"Andar: -{mundo.andar_masmorra}"
+            self.txt_local.text = f"Masmorra: Andar -{mundo.andar_masmorra}"
 
-    def alternar_inventario(self) -> None:
+    def alternar_inventario(self):
         self.painel_inv.enabled = not self.painel_inv.enabled
         mouse.locked = not self.painel_inv.enabled
         player.enabled = not self.painel_inv.enabled
         if self.painel_inv.enabled:
             self.atualizar_inventario()
 
-    def atualizar_inventario(self) -> None:
+    def alternar_customizacao(self):
+        self.painel_custom.enabled = not self.painel_custom.enabled
+        mouse.locked = not self.painel_custom.enabled
+        player.enabled = not self.painel_custom.enabled
+
+    def atualizar_inventario(self):
         for b in self.botoes_inv:
             destroy(b)
         self.botoes_inv.clear()
 
-        for idx, item in enumerate(rpg.inventario[:10]):
-            y_pos = 0.20 - (idx * 0.055)
+        for idx, item in enumerate(rpg.inventario[:8]):
+            y_pos = 0.15 - (idx * 0.06)
             btn = Button(
                 parent=self.painel_inv,
-                text=f"{idx + 1}. {item}",
+                text=f"{idx+1}. {item}",
                 position=(0, y_pos),
-                scale=(0.55, 0.045),
+                scale=(0.5, 0.05),
                 color=color.dark_gray,
-                on_click=Func(rpg.usar_item, idx),
+                on_click=Func(rpg.usar_item, idx)
             )
             self.botoes_inv.append(btn)
 
-
-def notificar(msg: str, cor=color.white) -> None:
+def notificar(msg, cor=color.white):
     hud.txt_aviso.text = msg
     hud.txt_aviso.color = cor
 
 # ==============================================================================
 # INICIALIZAÇÃO E LOOP PRINCIPAL
 # ==============================================================================
-AmbientLight(color=color.rgba(150, 150, 160, 255))
-DirectionalLight(y=25, z=15, shadows=True)
+AmbientLight(color=color.rgb(180, 180, 190))
+DirectionalLight(y=30, z=20, shadows=True)
 
 player = FirstPersonController(speed=8)
 rpg = SistemaJogador(player)
@@ -563,10 +433,8 @@ hud = InterfaceRPG()
 
 mundo.carregar_reino(player)
 
-
-def lancar_magia_classe() -> None:
-    info = CLASSES_INFO[rpg.classe]
-    custo = info["custo_mana"]
+def lancar_magia():
+    custo = CLASSES_INFO[rpg.classe]["custo_mana"]
     if rpg.mp < custo:
         notificar("Mana insuficiente!", color.red)
         return
@@ -574,38 +442,28 @@ def lancar_magia_classe() -> None:
     dano_magico = int(rpg.dano_atual() * 1.8)
 
     if rpg.classe == "Guerreiro":
-        # Golpe Sísmico em área ao redor do jogador
         notificar("GOLPE SÍSMICO!", color.orange)
         for ent in list(mundo.entidades_ativas):
-            if hasattr(ent, 'eh_monstro') and \
-               distance(player.position, ent.position) < 6.0:
+            if hasattr(ent, 'eh_monstro') and distance(player.position, ent.position) < 6.0:
                 mundo.aplicar_dano_monstro(ent, dano_magico)
-                ent.position += (ent.position - player.position).normalized() * 3.0
-
     elif rpg.classe == "Arqueiro":
-        # Chuva de 3 flechas em leque
         notificar("DISPARO TRIPLO!", color.lime)
-        for angulo in (-12, 0, 12):
-            dir_flecha = Quaternion.from_axis_angle(
-                Vec3(0, 1, 0), math.radians(angulo)).xform(camera.forward)
-            Projetil(camera.world_position + camera.forward * 1.2,
-                     dir_flecha, 32, int(dano_magico * 0.7),
-                     color.lime, escala=0.2, mundo=mundo)
-
+        for angulo in (-10, 0, 10):
+            dir_f = Quaternion.from_axis_angle(Vec3(0, 1, 0), math.radians(angulo)).xform(camera.forward)
+            Projetil(camera.world_position + camera.forward, dir_f, 30, int(dano_magico * 0.7), color.lime, 0.2)
     elif rpg.classe == "Mago":
-        # Bola de Fogo explosiva
         notificar("BOLA DE FOGO!", color.red)
-        Projetil(camera.world_position + camera.forward * 1.2,
-                 camera.forward, 24, dano_magico, color.orange,
-                 escala=0.45, explosivo=True, mundo=mundo)
+        Projetil(camera.world_position + camera.forward, camera.forward, 22, dano_magico, color.orange, 0.4, explosivo=True)
 
-
-def input(key: str) -> None:
+def input(key):
     if key == 'i':
         hud.alternar_inventario()
         return
+    if key == 'c':
+        hud.alternar_customizacao()
+        return
 
-    if hud.painel_inv.enabled:
+    if hud.painel_inv.enabled or hud.painel_custom.enabled:
         return
 
     if key == '1':
@@ -615,86 +473,54 @@ def input(key: str) -> None:
     elif key == '3':
         rpg.trocar_classe("Mago")
     elif key == 'q':
-        lancar_magia_classe()
+        lancar_magia()
 
     elif key == 'left mouse down':
-        # Animação da arma na mão
-        rpg.modelo_mao.animate_rotation((65, -20, 10), duration=0.08)
-        invoke(rpg.modelo_mao.animate_rotation, (15, -20, 10),
-               duration=0.12, delay=0.08)
+        rpg.modelo_mao.animate_position((0.45, -0.4, 0.5), duration=0.06)
+        invoke(rpg.modelo_mao.animate_position, (0.45, -0.4, 0.7), duration=0.1, delay=0.06)
 
-        # Interação com NPC no Reino
-        if mouse.hovered_entity and hasattr(mouse.hovered_entity, 'fala'):
-            if distance(player.position, mouse.hovered_entity.position) < 5.0:
-                notificar(mouse.hovered_entity.fala, color.cyan)
-                return
-
-        # Ataque básico por classe
         if rpg.classe == "Guerreiro":
-            if (mouse.hovered_entity
-                    and hasattr(mouse.hovered_entity, 'eh_monstro')):
-                if distance(player.position,
-                            mouse.hovered_entity.position) < 4.5:
-                    mundo.aplicar_dano_monstro(mouse.hovered_entity,
-                                               rpg.dano_atual())
+            if mouse.hovered_entity and hasattr(mouse.hovered_entity, 'eh_monstro'):
+                if distance(player.position, mouse.hovered_entity.position) < 4.0:
+                    mundo.aplicar_dano_monstro(mouse.hovered_entity, rpg.dano_atual())
         elif rpg.classe == "Arqueiro":
-            Projetil(camera.world_position + camera.forward * 1.1,
-                     camera.forward, 35, rpg.dano_atual(),
-                     color.yellow, escala=0.15, mundo=mundo)
+            Projetil(camera.world_position + camera.forward, camera.forward, 35, rpg.dano_atual(), color.yellow, 0.15)
         elif rpg.classe == "Mago":
-            Projetil(camera.world_position + camera.forward * 1.1,
-                     camera.forward, 26, rpg.dano_atual(),
-                     color.cyan, escala=0.25, mundo=mundo)
+            Projetil(camera.world_position + camera.forward, camera.forward, 25, rpg.dano_atual(), color.cyan, 0.25)
 
-
-def update() -> None:
-    # Regeneração passiva suave de Mana
+def update():
     if rpg.mp < rpg.mp_max:
-        rpg.mp = min(rpg.mp_max, rpg.mp + 2.5 * time.dt)
+        rpg.mp = min(rpg.mp_max, rpg.mp + 3 * time.dt)
 
-    # Atualiza projéteis
     for p in list(projeteis_ativos):
         p.atualizar()
 
-    # Verifica entrada nos portais
-    if (mundo.portal_masmorra
-            and distance(player.position, mundo.portal_masmorra.position) < 2.5):
-        mundo.carregar_andar_masmorra(player, mundo.andar_masmorra + 1)
+    if mundo.portal_masmorra and distance(player.position, mundo.portal_masmorra.position) < 2.5:
+        if mundo.modo == "REINO":
+            mundo.carregar_andar_masmorra(player, 1)
+        else:
+            mundo.carregar_andar_masmorra(player, mundo.andar_masmorra + 1)
 
-    if (mundo.portal_retorno
-            and distance(player.position, mundo.portal_retorno.position) < 2.2):
+    if mundo.portal_retorno and distance(player.position, mundo.portal_retorno.position) < 2.5:
         mundo.carregar_reino(player)
 
-    # Coleta de itens no chão e IA dos monstros
     for ent in list(mundo.entidades_ativas):
-        if (hasattr(ent, 'item_coletavel')
-                and distance(player.position, ent.position) < 2.0):
-            rpg.inventario.append(ent.item_coletavel)
-            notificar(f"Coletou: {ent.item_coletavel}", color.lime)
-            mundo.entidades_ativas.remove(ent)
-            destroy(ent)
-
-        elif hasattr(ent, 'eh_monstro'):
+        if hasattr(ent, 'eh_monstro'):
             dist = distance(ent.position, player.position)
             if dist < 15 and dist > 1.8:
-                # Olha para o jogador apenas no eixo Y (corrigido look_at_2d)
-                ent.look_at(Vec3(player.position.x, ent.position.y,
-                                 player.position.z))
+                ent.look_at_2d(player.position, axis='y')
                 ent.position += ent.forward * ent.velocidade * time.dt
             elif dist <= 1.8:
                 ent.cooldown_ataque -= time.dt
                 if ent.cooldown_ataque <= 0:
                     rpg.hp -= ent.dano
                     ent.cooldown_ataque = 1.2
-                    notificar(f"Recebeu {ent.dano} de dano de {ent.nome}!",
-                              color.red)
+                    notificar(f"Recebeu {ent.dano} de dano!", color.red)
                     if rpg.hp <= 0:
-                        notificar("Você foi derrotado! Retornando ao Reino...",
-                                  color.red)
+                        notificar("Você foi derrotado! Retornando...", color.red)
                         rpg.recalcular_status(curar_tudo=True)
                         mundo.carregar_reino(player)
 
     hud.atualizar_hud()
 
 app.run()
-
